@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Compare preços de produtos nas principais lojas do Brasil — Mercado Livre, Amazon e Magalu em tempo real.">
+<title>{% block title %}Comparador de Preços{% endblock %} — ComparaBR</title>
+<link rel="stylesheet" href="/static/app.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23111827'/><text x='50%' y='54%' font-size='18' font-family='Inter,sans-serif' font-weight='800' fill='white' text-anchor='middle' dominant-baseline='middle'>C</text></svg>">
+</head>
+<body>
+<header>
+  <a href="/public/" class="logo">
+    <div class="logo-icon">C</div>
+    ComparaBR
+  </a>
+  <nav class="topnav">
+    {% if is_admin %}
+      <a href="/admin/" class="nav-btn">⚙ Admin</a>
+      <a href="/admin/logout" class="nav-btn danger">Sair</a>
+    {% else %}
+      <a href="/admin/login" class="nav-btn primary">Entrar</a>
+    {% endif %}
+  </nav>
+</header>
+<main>
+{% block content %}{% endblock %}
+</main>
+</body>
+</html>

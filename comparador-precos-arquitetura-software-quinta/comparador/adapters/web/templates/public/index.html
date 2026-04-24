@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}Comparar Preços{% endblock %}
+{% block content %}
+
+<div class="search-section">
+  <h1 class="page-title">Comparar Preços</h1>
+  <div class="search-bar-wrap">
+    <span class="search-icon">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+    </span>
+    <input id="product-search" type="search" placeholder="Buscar produto… ex: iPhone, Samsung, PS5"
+           autocomplete="off" spellcheck="false" autofocus>
+    <span class="search-clear" id="search-clear" title="Limpar">✕</span>
+  </div>
+  <p class="search-hint" id="search-hint"></p>
+</div>
+
+{% if not products %}
+<div class="empty">
+  <div style="font-size:3rem;margin-bottom:1rem">📦</div>
+  <p>Nenhum produto com preço disponível ainda.</p>
+  {% if is_admin %}<p style="margin-top:.5rem">Rode <code>python -m comparador track</code> para buscar preços.</p>{% endif %}
+</div>
+{% else %}
+<div class="product-grid" id="product-grid">
+  {% for p in products %}
+  <a class="product-card" href="/public/product/{{ p.id }}" data-name="{{ p.display_name | lower }}">
+    <div class="product-photo">
+      {% if p.image_url %}
+        <img src="{{ p.image_url }}" alt="{{ p.display_name }}" loading="lazy">
+      {% else %}
+        <div class="no-photo">📦</div>
+      {% endif %}
+    </div>
+    <div class="product-body">
+      <h2>{{ p.display_name }}</h2>
+      <div class="product-meta">
+        <span class="price">R$ {{ "%.2f"|format(p.best_price) }}</span>
+        <span class="stores">{{ p.store_count }} loja{% if p.store_count != 1 %}s{% endif %}</span>
+      </div>
+    </div>
+  </a>
+  {% endfor %}
+</div>
+<p class="empty search-no-results" id="search-no-results" style="display:none">
+  Nenhum resultado para "<span id="search-term"></span>".
+</p>
+{% endif %}
+
+<script>
+(function(){
+  const input  = document.getElementById('product-search');
+  const clear  = document.getElementById('search-clear');
+  const grid   = document.getElementById('product-grid');
+  const noRes  = document.getElementById('search-no-results');
+  const termEl = document.getElementById('search-term');
+  const hint   = document.getElementById('search-hint');
+  if(!input||!grid) return;
+
+  const cards = Array.from(grid.querySelectorAll('.product-card'));
+  const total = cards.length;
+
+  function norm(s){ return s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(); }
+
+  function updateHint(v){
+    hint.textContent = input.value.trim()===''
+      ? total+' produto'+(total!==1?'s':'')+' disponíve'+(total!==1?'is':'l')
+      : v+' de '+total+' produto'+(total!==1?'s':'');
+  }
+
+  function filter(){
+    const q = norm(input.value.trim());
+    let v=0;
+    cards.forEach(c=>{
+      const match = !q || norm(c.dataset.name||'').includes(q);
+      c.style.display = match?'':'none';
+      if(match) v++;
+    });
+    noRes.style.display = (!v&&q)?'':'none';
+    if(termEl) termEl.textContent = input.value.trim();
+    clear.style.opacity = input.value?'1':'0';
+    clear.style.pointerEvents = input.value?'auto':'none';
+    updateHint(v);
+  }
+
+  input.addEventListener('input', filter);
+  clear.addEventListener('click', ()=>{ input.value=''; input.focus(); filter(); });
+  updateHint(total);
+  clear.style.opacity='0'; clear.style.pointerEvents='none';
+})();
+</script>
+{% endblock %}

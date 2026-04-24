@@ -1,0 +1,199 @@
+{% extends "base.html" %}
+{% block title %}{{ product.display_name }} — Histórico de Preço{% endblock %}
+{% block content %}
+<nav class="breadcrumb"><a href="/public/">← produtos</a></nav>
+<h1>{{ product.display_name }}</h1>
+
+{# ── Gráfico histórico de menor preço ─────────────────────────────── #}
+{% if history_json and history_json != '[]' %}
+<section class="price-history-section">
+  <div class="history-header">
+    <div>
+      <h2 class="history-title">Histórico do Menor Preço</h2>
+      <p class="history-sub">Menor preço registrado por dia entre todas as lojas rastreadas</p>
+    </div>
+    <div class="history-pills" id="range-pills">
+      <button class="pill active" data-range="all">Tudo</button>
+      <button class="pill" data-range="30">30d</button>
+      <button class="pill" data-range="7">7d</button>
+    </div>
+  </div>
+  <div class="chart-outer">
+    <canvas id="priceChart"></canvas>
+    <div class="chart-tooltip" id="chartTooltip" style="display:none;">
+      <div class="tt-date" id="ttDate"></div>
+      <div class="tt-price" id="ttPrice"></div>
+      <div class="tt-site" id="ttSite"></div>
+    </div>
+  </div>
+  <div class="history-footer" id="histFooter"></div>
+</section>
+{% endif %}
+
+{# ── Lista de comparação por loja ──────────────────────────────────── #}
+<h2 class="section-title">Lojas que vendem — menor preço primeiro</h2>
+
+{% if not listings %}
+<p class="empty">Nenhuma oferta disponível no momento.</p>
+{% else %}
+<div class="comparison-list">
+  {% for l in listings %}
+  <a class="comparison-row" href="{{ l.url }}" target="_blank" rel="noopener">
+    <div class="thumb-wrap">
+      {% if l.image_url %}
+        <img src="{{ l.image_url }}" alt="" loading="lazy">
+      {% else %}
+        <div class="no-photo">📦</div>
+      {% endif %}
+    </div>
+    <div class="info">
+      <span class="site-badge site-{{ l.site }}">{{ l.site }}</span>
+      <p class="title">{{ l.title }}</p>
+      {% if l.seller %}<p class="seller">vendedor: {{ l.seller }}</p>{% endif %}
+    </div>
+    <div class="price-col">
+      <span class="price">R$ {{ "%.2f"|format(l.current_price) }}</span>
+      {% if l.original_price and l.original_price > l.current_price %}
+        <s class="original">R$ {{ "%.2f"|format(l.original_price) }}</s>
+      {% endif %}
+      <span class="go">Ir à loja →</span>
+    </div>
+  </a>
+  {% endfor %}
+</div>
+{% endif %}
+
+{# ── Chart.js (CDN) + renderização ────────────────────────────────── #}
+{% if history_json and history_json != '[]' %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+<script>
+(function () {
+  const RAW = {{ history_json | safe }};
+  // RAW = [{day: "2026-04-16", min_price: 4488.0, site: "mercadolivre"}, ...]
+
+  function fmt(v) {
+    return 'R$ ' + v.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  }
+  function fmtDate(d) {
+    // d = "2026-04-16"
+    const [y, m, day] = d.split('-');
+    return `${day}/${m}/${y}`;
+  }
+
+  function buildChart(data) {
+    const labels = data.map(r => r.day);
+    const prices = data.map(r => r.min_price);
+    const sites  = data.map(r => r.site);
+
+    const minP = Math.min(...prices);
+    const maxP = Math.max(...prices);
+
+    // stats footer
+    const footer = document.getElementById('histFooter');
+    footer.innerHTML =
+      `<span class="hstat"><span class="hstat-label">Menor</span> <span class="hstat-val good">${fmt(minP)}</span></span>` +
+      `<span class="hstat"><span class="hstat-label">Atual</span> <span class="hstat-val">${fmt(prices[prices.length-1])}</span></span>` +
+      `<span class="hstat"><span class="hstat-label">Maior</span> <span class="hstat-val bad">${fmt(maxP)}</span></span>`;
+
+    const ctx = document.getElementById('priceChart').getContext('2d');
+
+    // gradient fill
+    const grad = ctx.createLinearGradient(0, 0, 0, 320);
+    grad.addColorStop(0,   'rgba(37, 99, 235, 0.15)');
+    grad.addColorStop(1,   'rgba(37, 99, 235, 0.0)');
+
+    if (window._chart) window._chart.destroy();
+
+    window._chart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels,
+        datasets: [{
+          label: 'Menor preço do dia',
+          data: prices,
+          fill: true,
+          backgroundColor: grad,
+          borderColor: '#2563EB',
+          borderWidth: 2.5,
+          pointBackgroundColor: '#2563EB',
+          pointBorderColor: '#fff',
+          pointBorderWidth: 2,
+          pointRadius: data.length <= 7 ? 5 : 4,
+          pointHoverRadius: 7,
+          tension: 0.35,
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            enabled: false,
+            external: function(context) {
+              const tip = document.getElementById('chartTooltip');
+              if (context.tooltip.opacity === 0) { tip.style.display = 'none'; return; }
+              const i = context.tooltip.dataPoints[0].dataIndex;
+              document.getElementById('ttDate').textContent  = fmtDate(labels[i]);
+              document.getElementById('ttPrice').textContent = fmt(prices[i]);
+              document.getElementById('ttSite').textContent  = sites[i].charAt(0).toUpperCase() + sites[i].slice(1);
+              tip.style.display = 'block';
+              const pos = context.chart.canvas.getBoundingClientRect();
+              const x = context.tooltip.caretX;
+              const y = context.tooltip.caretY;
+              tip.style.left = (x + 12) + 'px';
+              tip.style.top  = (y - 10) + 'px';
+            }
+          }
+        },
+        scales: {
+          x: {
+            grid: { display: false },
+            ticks: {
+              color: '#6B7280',
+              font: { size: 12, family: "'Inter', system-ui" },
+              callback: function(val, idx) { return fmtDate(labels[idx]); }
+            }
+          },
+          y: {
+            grid: { color: '#F3F4F6', lineWidth: 1 },
+            border: { dash: [4, 4] },
+            ticks: {
+              color: '#6B7280',
+              font: { size: 12, family: "'Inter', system-ui" },
+              callback: v => 'R$ ' + v.toLocaleString('pt-BR', {minimumFractionDigits: 0})
+            },
+            suggestedMin: minP * 0.95,
+            suggestedMax: maxP * 1.05
+          }
+        }
+      }
+    });
+  }
+
+  // Range filter
+  function applyRange(days) {
+    let data = RAW;
+    if (days !== 'all') {
+      const cutoff = new Date();
+      cutoff.setDate(cutoff.getDate() - parseInt(days));
+      const cutStr = cutoff.toISOString().slice(0, 10);
+      data = RAW.filter(r => r.day >= cutStr);
+    }
+    buildChart(data.length ? data : RAW);
+  }
+
+  document.querySelectorAll('.pill').forEach(btn => {
+    btn.addEventListener('click', function () {
+      document.querySelectorAll('.pill').forEach(b => b.classList.remove('active'));
+      this.classList.add('active');
+      applyRange(this.dataset.range);
+    });
+  });
+
+  buildChart(RAW);
+})();
+</script>
+{% endif %}
+{% endblock %}
